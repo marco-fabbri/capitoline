@@ -228,29 +228,29 @@ describe("config", () => {
     // The one with teeth: `usr` for `user` used to be dropped silently, which
     // runs the CLIs as the gateway's own user with no privilege separation.
     expect(() => parseConfig(config({}, "{ sandbox_root: /tmp/x, usr: runner }")))
-      .toThrow(/runner: Unrecognized key\(s\) in object: 'usr'/);
+      .toThrow(/runner: Unrecognized key: "usr"/);
     // A wrong value, not a wrong key: `.strict()` cannot see it, and an empty
     // user takes the same no-sudo branch as null, silently.
     expect(() => parseConfig(config({}, '{ sandbox_root: /tmp/x, user: "" }')))
       .toThrow(/runner\.user/);
     expect(() => parseConfig(config({ models: "{ a: {cli_model: a, effort_sufix: true} }" })))
-      .toThrow(/providers\.x\.models\.a: Unrecognized key\(s\) in object: 'effort_sufix'/);
+      .toThrow(/providers\.x\.models\.a: Unrecognized key: "effort_sufix"/);
     expect(() => parseConfig(config({ timeouts_s: "1" })))
-      .toThrow(/providers\.x: Unrecognized key\(s\) in object: 'timeouts_s'/);
+      .toThrow(/providers\.x: Unrecognized key: "timeouts_s"/);
     expect(() => parseConfig(config({ model_flags: "--model" })))
-      .toThrow(/providers\.x: Unrecognized key\(s\) in object: 'model_flags'/);
+      .toThrow(/providers\.x: Unrecognized key: "model_flags"/);
     expect(() => parseConfig(config({ budget: "{window_5h_tokens: 0, window_7d_tokens: 0, window_30d_tokens: 0}" })))
-      .toThrow(/providers\.x\.budget: Unrecognized key\(s\) in object: 'window_30d_tokens'/);
+      .toThrow(/providers\.x\.budget: Unrecognized key: "window_30d_tokens"/);
     expect(() => parseConfig(config({ image: "{ collect: [c], min_byte: 1 }" })))
-      .toThrow(/providers\.x\.image: Unrecognized key\(s\) in object: 'min_byte'/);
-    expect(() => parseConfig(`server: { prt: 9 }\n${base}`)).toThrow(/server: Unrecognized key\(s\) in object: 'prt'/);
+      .toThrow(/providers\.x\.image: Unrecognized key: "min_byte"/);
+    expect(() => parseConfig(`server: { prt: 9 }\n${base}`)).toThrow(/server: Unrecognized key: "prt"/);
     expect(() => parseConfig(`server: { access: { team_domain: t, audience: a, extra: 1 } }\n${base}`))
-      .toThrow(/server\.access: Unrecognized key\(s\) in object: 'extra'/);
+      .toThrow(/server\.access: Unrecognized key: "extra"/);
     expect(() => parseConfig(`server: { queue: { max_wait_s: 1, min_wait_s: 1 } }\n${base}`))
-      .toThrow(/server\.queue: Unrecognized key\(s\) in object: 'min_wait_s'/);
+      .toThrow(/server\.queue: Unrecognized key: "min_wait_s"/);
     expect(() => parseConfig(`usage: { db_path: x, dbpath: y }\n${base}`))
-      .toThrow(/usage: Unrecognized key\(s\) in object: 'dbpath'/);
-    expect(() => parseConfig(`usag: {}\n${base}`)).toThrow(/: Unrecognized key\(s\) in object: 'usag'/);
+      .toThrow(/usage: Unrecognized key: "dbpath"/);
+    expect(() => parseConfig(`usag: {}\n${base}`)).toThrow(/: Unrecognized key: "usag"/);
   });
   it("takes a health_fallback only among the provider's own text models, and keeps the council's prefix for the council", () => {
     expect(() => parseConfig(config({ health_fallback: "[b]" }))).toThrow(/health_fallback "b" is not one of provider x's text models/);
@@ -672,9 +672,9 @@ describe("config", () => {
     expect(c.ranking).toBe(true);
     expect(c.seats).toEqual([{ family: "f1", models: ["a"] }, { family: "f2", models: ["b"] }]);
     expect(() => parseConfig(council({ judge_blnd: "true" })))
-      .toThrow(/council\.capitoline: Unrecognized key\(s\) in object: 'judge_blnd'/);
+      .toThrow(/council\.capitoline: Unrecognized key: "judge_blnd"/);
     expect(() => parseConfig(council({ seats: "[{family: f1, models: [a], judge: true}, {family: f2, models: [b]}]" })))
-      .toThrow(/council\.capitoline\.seats\.0: Unrecognized key\(s\) in object: 'judge'/);
+      .toThrow(/council\.capitoline\.seats\.0: Unrecognized key: "judge"/);
   });
 
   it("takes a council that declares the ranking stage off, and keeps the quorum meaning it had", () => {
@@ -958,7 +958,7 @@ describe("loadConfig with a host overlay", () => {
     // actually edits: `usr` for `user` would run the CLIs as the gateway's own
     // user. The message names both files, because the key is in only one.
     const path = overlayFile("runner:\n  usr: nobody\n");
-    expect(() => loadConfig(REPO, path)).toThrow(/runner: Unrecognized key\(s\) in object: 'usr'/);
+    expect(() => loadConfig(REPO, path)).toThrow(/runner: Unrecognized key: "usr"/);
     expect(() => loadConfig(REPO, path)).toThrow(path);
     expect(() => loadConfig(REPO, path)).toThrow(REPO);
     // With no overlay the message is the one the runbook quotes, unchanged.

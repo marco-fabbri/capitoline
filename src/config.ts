@@ -65,7 +65,7 @@ const ImageSchema = z
     quota_per_week: z.number().int().min(1).optional(),
   })
   .strict()
-  .default({});
+  .prefault({});
 
 // How a provider's CLI lists the models it serves, for the daily catalog
 // (docs/deploy.md §7.2). Optional: a provider without it — Claude, whose names
@@ -126,7 +126,7 @@ const ProviderSchema = z.object({
   models: z.record(z.string().min(1), ModelSchema),
   // min(1) on the value: an empty string parses, and the flag then reaches
   // the CLI as `--effort ""` or as a model id ending in "-".
-  effort: z.record(EffortSchema, z.string().min(1)),
+  effort: z.partialRecord(EffortSchema, z.string().min(1)),
   args: z.array(z.string()),
   /**
    * What this host adds to the command line, appended after `args`.
@@ -292,7 +292,7 @@ const ConfigObject = z
         // The operator's page under /ui (src/server/ui.ts). Off unless asked for:
       // it holds nothing by itself, but a gateway that never wanted a page
       // should not serve one.
-      ui: z.object({ enabled: z.boolean().default(false) }).strict().default({}),
+      ui: z.object({ enabled: z.boolean().default(false) }).strict().prefault({}),
       oauth: z.object({
           public_url: z.string().url().refine((u) => {
             const url = new URL(u);
@@ -324,8 +324,8 @@ const ConfigObject = z
            * in (docs/deploy.md §8).
            */
           admins: z.array(z.string().min(1)).default([]),
-        }).strict().default({}),
-        queue: z.object({ max_wait_s: z.number().int().min(1).default(120) }).strict().default({}),
+        }).strict().prefault({}),
+        queue: z.object({ max_wait_s: z.number().int().min(1).default(120) }).strict().prefault({}),
         // What the host uses with no CLI running — the gateway, the tunnel,
         // the runner's resident services — in MB. 0 = not declared, and the
         // startup check then counts the CLIs alone (design §4.1).
@@ -359,7 +359,7 @@ const ConfigObject = z
         }).strict().optional(),
       })
       .strict()
-      .default({}),
+      .prefault({}),
     runner: z.object({
       // null disables sudo on purpose (a developer machine); "" would do the
       // same silently, running the CLIs as the gateway user with its own
@@ -368,7 +368,7 @@ const ConfigObject = z
       sandbox_root: z.string().min(1),
       kill_grace_s: z.number().int().min(1).default(5),
     }).strict(),
-    usage: z.object({ db_path: z.string().default("capitoline.sqlite") }).strict().default({}),
+    usage: z.object({ db_path: z.string().default("capitoline.sqlite") }).strict().prefault({}),
     // The conversations kept for the Responses API and the MCP ask_model tool
     // (src/conversations/store.ts): a file of its own, apart from the usage
     // database, because it is the one place the gateway keeps what people
@@ -384,13 +384,13 @@ const ConfigObject = z
       // By the name a model is asked for under. A model without a price is
       // reported without a cost, never as free.
       models: z.record(z.string().min(1), PriceSchema).default({}),
-    }).strict().default({}),
+    }).strict().prefault({}),
     conversations: z.object({
       db_path: z.string().default("conversations.sqlite"),
       ttl_days: z.number().int().min(1).default(30),
       max_turns: z.number().int().min(1).default(100),
       max_bytes: z.number().int().min(1024).default(2_000_000),
-    }).strict().default({}),
+    }).strict().prefault({}),
     providers: z.record(z.string().min(1), ProviderSchema),
     // Virtual models, keyed by the name a client asks for in `model`. Empty by
     // default: a gateway with no council is the phase-1 gateway, unchanged.
