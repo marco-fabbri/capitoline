@@ -84,7 +84,7 @@ export class UsageStore {
     record: StatementSync; imageWindow: StatementSync; totals: StatementSync; setWindow: StatementSync; windows: StatementSync;
     callers: StatementSync; setPause: StatementSync; clearPause: StatementSync; prunePauses: StatementSync; pauses: StatementSync; announcePause: StatementSync; expiredAnnounced: StatementSync;
     deliberation: StatementSync; identities: StatementSync;
-    insertKey: StatementSync; keyByHash: StatementSync; touchKey: StatementSync; revokeKey: StatementSync; keys: StatementSync; liveKeys: StatementSync;
+    insertKey: StatementSync; keyByHash: StatementSync; touchKey: StatementSync; revokeKey: StatementSync; revokeKeyNotLast: StatementSync; keys: StatementSync; liveKeys: StatementSync;
     liveKey: StatementSync; saveOAuthClient: StatementSync; oauthClient: StatementSync; insertOAuthToken: StatementSync; oauthToken: StatementSync;
     deleteOAuthToken: StatementSync; deleteOAuthTokensOfKey: StatementSync; pruneOAuthTokens: StatementSync;
     nameCaller: StatementSync; callerNames: StatementSync; setting: StatementSync; setSetting: StatementSync;
@@ -255,6 +255,7 @@ export class UsageStore {
       keyByHash: this.db.prepare(`SELECT name, revoked_at FROM api_keys WHERE hash = ?`),
       touchKey: this.db.prepare(`UPDATE api_keys SET last_used_at = ? WHERE name = ?`),
       revokeKey: this.db.prepare(`UPDATE api_keys SET revoked_at = ? WHERE name = ? AND revoked_at IS NULL`),
+      revokeKeyNotLast: this.db.prepare(`UPDATE api_keys SET revoked_at = ? WHERE name = ? AND revoked_at IS NULL AND (SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL) > 1`),
       keys: this.db.prepare(`SELECT name, created_at, created_by, revoked_at, last_used_at FROM api_keys ORDER BY created_at, name`),
       liveKeys: this.db.prepare(`SELECT COUNT(*) AS n FROM api_keys WHERE revoked_at IS NULL`),
       liveKey: this.db.prepare(`SELECT 1 AS live FROM api_keys WHERE name = ? AND revoked_at IS NULL`),
@@ -433,9 +434,16 @@ export class UsageStore {
     return rows.map((r) => ({ name: r.name, createdAt: Number(r.created_at), createdBy: r.created_by, revokedAt: r.revoked_at === null ? null : Number(r.revoked_at), lastUsedAt: r.last_used_at === null ? null : Number(r.last_used_at) }));
   }
 
-  /** True when the key existed and was live; a second revoke, or an unknown name, is false. */
-  revokeKey(name: string, now = Date.now()): boolean {
-    const revoked = Number(this.stmts.revokeKey.run(now, name).changes) > 0;
+  /**
+   * True when the key existed and was live; a second revoke, or an unknown
+   * name, is false. With `keepLast` the last live key is not revoked either,
+   * and stays live: for the gateway that may not be without one (needsAKey in
+   * src/server/access.ts). The count and the revoke are one statement, so the
+   * service and `npm run keys`, two processes on one file, cannot each take
+   * one of the last two.
+   */
+  revokeKey(name: string, now = Date.now(), keepLast = false): boolean {
+    const revoked = Number((keepLast ? this.stmts.revokeKeyNotLast : this.stmts.revokeKey).run(now, name).changes) > 0;
     // What OAuth issued on this key's authority goes with it: the check on
     // every use (isLiveKey) would refuse the tokens anyway, and this leaves
     // nothing behind that a later key of the same name could inherit.

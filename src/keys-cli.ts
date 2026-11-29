@@ -9,6 +9,7 @@
 //   npm run keys -- list
 //   npm run keys -- revoke <name>
 import { loadConfig } from "./config.js";
+import { lastKeyRefusal, needsAKey } from "./server/access.js";
 import { UsageStore } from "./usage/store.js";
 
 function usage(): never {
@@ -32,7 +33,10 @@ try {
       console.log(`${k.name}\t${new Date(k.createdAt).toISOString()}\t${k.createdBy ?? "-"}\t${state}`);
     }
   } else if (command === "revoke" && name) {
-    if (!store.revokeKey(name)) { console.error(`no live key named "${name}"`); process.exit(1); }
+    // The service may be running on this file: its last key stays where the
+    // gateway may not be without one, as through the admin API.
+    const keepLast = needsAKey(cfg.server);
+    if (!store.revokeKey(name, undefined, keepLast)) { console.error(keepLast && store.isLiveKey(name) ? lastKeyRefusal(name) : `no live key named "${name}"`); process.exit(1); }
     console.error(`key "${name}" revoked`);
   } else {
     usage();

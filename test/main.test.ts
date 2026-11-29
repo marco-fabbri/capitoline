@@ -303,6 +303,23 @@ describe("start() with a host overlay", () => {
     } finally { await app.close(); }
   });
 
+  // The state start() refuses must not be reachable while it runs either.
+  it("keeps the last live key of a gateway that listens beyond loopback", async () => {
+    const { path, db } = overlay((f) => `server:\n  host: "0.0.0.0"\n  access: { admins: [operator] }\nusage:\n  db_path: "${f}"\n`);
+    const store = new UsageStore(db);
+    const { key } = store.createKey("operator", "test");
+    store.close();
+    const app = await start(CONFIG, { port: 0, providers: [new FakeProvider("claude", ["claude-opus"], OK)], overlayPath: path });
+    try {
+      const base = `http://127.0.0.1:${app.port}`;
+      const revoke = await fetch(`${base}/v1/admin/keys/operator`, { method: "DELETE", headers: { authorization: `Bearer ${key}` } });
+      expect(revoke.status).toBe(409);
+      expect(((await revoke.json()) as { error: { code: string } }).error.code).toBe("last_key");
+      expect((await fetch(`${base}/v1/usage`)).status).toBe(401);
+      expect((await fetch(`${base}/v1/usage`, { headers: { authorization: `Bearer ${key}` } })).status).toBe(200);
+    } finally { await app.close(); }
+  });
+
   it("warns when the operator's page is on while it listens beyond the loopback", async () => {
     const { path, db } = overlay((f) => `server:\n  host: "0.0.0.0"\n  ui: { enabled: true }\nusage:\n  db_path: "${f}"\nconversations:\n  db_path: ":memory:"\n`);
     const store = new UsageStore(db);

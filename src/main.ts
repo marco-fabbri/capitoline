@@ -12,7 +12,7 @@ import { buildProviders } from "./providers/index.js";
 import type { Provider } from "./providers/adapter.js";
 import { createRunner } from "./runner/runner.js";
 import { hostMemoryMb, sizing } from "./sizing.js";
-import { createAuthMiddleware } from "./server/access.js";
+import { createAuthMiddleware, isLoopback, needsAKey } from "./server/access.js";
 import { createOAuthServer } from "./server/oauth.js";
 import { createApp } from "./server/app.js";
 import { UsageStore } from "./usage/store.js";
@@ -142,7 +142,7 @@ export async function start(configPath: string, overrides: StartOverrides = {}) 
   // address it would hand the owner's subscriptions to the whole network, so
   // the service does not start: the first key comes before the first network.
   const host = cfg.server.host;
-  const loopback = host === "127.0.0.1" || host === "::1" || host === "localhost";
+  const loopback = isLoopback(host);
   if (!loopback && !accessOn && !usage.hasKeys()) {
     usage.close();
     throw new Error(`refusing to listen on ${host}: with no Cloudflare Access and no API key the gateway would be open to the network; create a key first (npm run keys, with the overlay: docs/deploy.md §8.1) or keep server.host at 127.0.0.1`);
@@ -184,7 +184,7 @@ export async function start(configPath: string, overrides: StartOverrides = {}) 
     conversations: { store: conversations, limits: conversationLimits },
     ...(cfg.server.ui.enabled ? { ui: createUiRouter() } : {}),
     versions: () => versions.states(), log: log.child({ mod: "http" }), access,
-    mcp: createMcpHandler(core, log.child({ mod: "mcp" }), { conversations: { store: conversations, limits: conversationLimits } }), ready: () => ready, callerNames: cfg.server.access.callers, identity: { store: usage, admins: cfg.server.access.admins, ops: {
+    mcp: createMcpHandler(core, log.child({ mod: "mcp" }), { conversations: { store: conversations, limits: conversationLimits } }), ready: () => ready, callerNames: cfg.server.access.callers, identity: { store: usage, admins: cfg.server.access.admins, keepLastKey: needsAKey(cfg.server), ops: {
       core, usage, conversations, prices: cfg.prices, ...(notify ? { notify } : {}),
       // What an administrator may read back: everything, except the address
       // notifications are posted to, which is a secret for services that

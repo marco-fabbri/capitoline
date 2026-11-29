@@ -1005,6 +1005,27 @@ describe("/v1/admin", () => {
     expect((await auth(request(app).get("/v1/admin/keys"))).body.keys[1].revoked_at).not.toBeNull();
   });
 
+  it("refuses to revoke the last live key where the gateway may not be without one, and nothing opens", async () => {
+    const p = new FakeProvider("claude", ["claude-opus"], OK, 1);
+    const usage = new UsageStore(":memory:");
+    const core = new Core([p], usage, { maxWaitMs: QUEUE_WAIT_MS, budgets: {}, log: createLogger("t") });
+    const app = createApp(core, { log: createLogger("t"), access: createAuthMiddleware({ keys: usage }, createLogger("t")), identity: { store: usage, admins: ["boss"], keepLastKey: true } });
+    const { key: boss } = usage.createKey("boss", null);
+    const auth = (r: request.Test) => r.set("Authorization", `Bearer ${boss}`);
+    usage.createKey("app-one", null);
+    // With two keys the first revoke goes through.
+    expect((await auth(request(app).delete("/v1/admin/keys/app-one"))).body).toEqual({ name: "app-one", revoked: true });
+    // The last one stays: 409 with the reason, the key still works, and a caller with no credential is still refused.
+    const last = await auth(request(app).delete("/v1/admin/keys/boss"));
+    expect(last.status).toBe(409);
+    expect(last.body.error).toMatchObject({ code: "last_key", message: expect.stringMatching(/last live key.*create another key first/) });
+    expect((await auth(request(app).get("/v1/admin/keys"))).status).toBe(200);
+    expect((await request(app).get("/v1/usage")).status).toBe(401);
+    // A name that is not a live key is still 404, not 409.
+    expect((await auth(request(app).delete("/v1/admin/keys/app-one"))).status).toBe(404);
+    expect((await auth(request(app).delete("/v1/admin/keys/ghost"))).status).toBe(404);
+  });
+
   it("names a Cloudflare-identified caller, and the name wins over the configured map in /v1/usage", async () => {
     const { usage, app } = makeAdmin(["boss"]);
     const { key: boss } = usage.createKey("boss", null);

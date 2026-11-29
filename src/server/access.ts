@@ -93,6 +93,25 @@ export function createAccessMiddleware(opts: AccessOptions, log: Logger): Reques
 
 const BEARER = /^Bearer\s+(\S+)$/i;
 
+/** An address only this host can reach. */
+export const isLoopback = (host: string): boolean => host === "127.0.0.1" || host === "::1" || host === "localhost";
+
+/**
+ * Whether a gateway with this configuration may never be without a live key:
+ * no Cloudflare Access in front, and others can reach it, on an address that
+ * is not loopback or through the public URL OAuth is configured with. Without
+ * a key such a gateway serves anyone (createAuthMiddleware below), so the
+ * service does not start in that state (src/main.ts) and the last key is not
+ * revoked while it holds: reached at runtime, the state lasted until the next
+ * restart, on the owner's subscriptions (found 2026-11-25).
+ */
+export function needsAKey(server: { host: string; access: { team_domain: string }; oauth?: unknown }): boolean {
+  return server.access.team_domain === "" && (!isLoopback(server.host) || Boolean(server.oauth));
+}
+
+/** What both ways of revoking answer for the last key of such a gateway. */
+export const lastKeyRefusal = (name: string): string => `refusing to revoke "${name}": it is the last live key, and with no Cloudflare Access in front this gateway would be open to whoever reaches it; create another key first (docs/deploy.md §8.1)`;
+
 /**
  * The gateway's two identities, in one middleware (design §4): a key it
  * issued itself, sent as `Authorization: Bearer cap_…` — the header every

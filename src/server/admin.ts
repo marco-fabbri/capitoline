@@ -4,13 +4,14 @@ import { CapitolineError } from "../core/types.js";
 import type { ApiKeyInfo, DeliberationCall, DeliberationSummary, SpendRow, UsageDayRow } from "../usage/store.js";
 import { costOf, parseSubscriptions, SUBSCRIPTIONS_KEY, type Prices, type Subscriptions } from "../usage/costs.js";
 import type { ModelInfo, PauseInfo, ProviderState } from "../core/core.js";
-import { callerOf } from "./access.js";
+import { callerOf, lastKeyRefusal } from "./access.js";
 
 /** What the admin API needs from the store (src/usage/store.ts). */
 export interface AdminStore {
   createKey(name: string, createdBy: string | null): { name: string; key: string; createdAt: number };
   listKeys(): ApiKeyInfo[];
-  revokeKey(name: string): boolean;
+  revokeKey(name: string, now?: number, keepLast?: boolean): boolean;
+  isLiveKey(name: string): boolean;
   nameCaller(id: string, name: string): void;
   callerNames(): Record<string, string>;
 }
@@ -66,7 +67,7 @@ const FORBIDDEN = { error: { message: "this caller is not an administrator (serv
  * (design §8.5): a key is state, not configuration, and so is a caller's
  * name.
  */
-export function createAdminRouter(store: AdminStore, admins: string[], names: () => Record<string, string>, log: Logger, ops?: AdminOps): express.Router {
+export function createAdminRouter(store: AdminStore, admins: string[], names: () => Record<string, string>, log: Logger, ops?: AdminOps, keepLastKey = false): express.Router {
   const router = express.Router();
   const allowed = new Set(admins);
   router.use((req, res, next) => {
@@ -106,7 +107,13 @@ export function createAdminRouter(store: AdminStore, admins: string[], names: ()
   // Revoked, not deleted: the usage rows written under this name keep it.
   router.delete("/keys/:name", (req: Request, res: Response) => {
     const name = String(req.params.name);
-    if (!store.revokeKey(name)) { res.status(404).json({ error: { message: `no live key named "${name}"`, type: "invalid_request_error", code: "not_found" } }); return; }
+    if (!store.revokeKey(name, undefined, keepLastKey)) {
+      // Still live after a revoke that did nothing: it is the last one, on a
+      // gateway that may not be without a key (needsAKey).
+      if (keepLastKey && store.isLiveKey(name)) { res.status(409).json({ error: { message: lastKeyRefusal(name), type: "invalid_request_error", code: "last_key" } }); return; }
+      res.status(404).json({ error: { message: `no live key named "${name}"`, type: "invalid_request_error", code: "not_found" } });
+      return;
+    }
     log.info({ admin: res.locals.admin, key: name }, "admin: key revoked");
     res.json({ name, revoked: true });
   });

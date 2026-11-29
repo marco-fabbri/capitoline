@@ -4,7 +4,7 @@ import request from "supertest";
 import { SignJWT, exportJWK, generateKeyPair, createLocalJWKSet } from "jose";
 
 type PrivateKey = Awaited<ReturnType<typeof generateKeyPair>>["privateKey"];
-import { callerOf, createAccessMiddleware, createAuthMiddleware } from "../src/server/access.js";
+import { callerOf, createAccessMiddleware, createAuthMiddleware, needsAKey } from "../src/server/access.js";
 import { UsageStore } from "../src/usage/store.js";
 import { createLogger } from "../src/log.js";
 
@@ -180,5 +180,21 @@ describe("auth middleware: keys and Access together", () => {
     // Revoking the last key reopens it: the rule is about live keys.
     store.revokeKey("first");
     expect((await request(a).get("/x")).status).toBe(200);
+  });
+
+  // Which is why a gateway others can reach, with no Access in front, may
+  // never be without one: the same rule at start (src/main.ts) and at every
+  // revoke (src/server/admin.ts, src/keys-cli.ts).
+  it.each([
+    [{ host: "127.0.0.1", access: { team_domain: "" } }, false],
+    [{ host: "::1", access: { team_domain: "" } }, false],
+    [{ host: "localhost", access: { team_domain: "" } }, false],
+    [{ host: "0.0.0.0", access: { team_domain: "" } }, true],
+    [{ host: "192.0.2.10", access: { team_domain: "" } }, true],
+    [{ host: "127.0.0.1", access: { team_domain: "" }, oauth: { public_url: "https://api.example.com" } }, true],
+    [{ host: "0.0.0.0", access: { team_domain: "team.example.com" } }, false],
+    [{ host: "127.0.0.1", access: { team_domain: "team.example.com" }, oauth: { public_url: "https://api.example.com" } }, false],
+  ])("needsAKey(%j) is %s", (server, expected) => {
+    expect(needsAKey(server)).toBe(expected);
   });
 });

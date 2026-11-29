@@ -430,6 +430,26 @@ describe("UsageStore: the gateway's own keys and caller names", () => {
     s.close();
   });
 
+  it("keeps the last live key when asked to, and only the last", () => {
+    const s = new UsageStore(":memory:");
+    s.createKey("one", null);
+    s.createKey("two", null);
+    // Revoked keys do not count as company for the last live one.
+    s.createKey("gone", null);
+    expect(s.revokeKey("gone", 1, true)).toBe(true);
+    expect(s.revokeKey("one", 2, true)).toBe(true);
+    expect(s.revokeKey("two", 3, true)).toBe(false);
+    expect(s.isLiveKey("two")).toBe(true);
+    expect(s.hasKeys()).toBe(true);
+    // An unknown name is refused the same way, and is told apart by not being live.
+    expect(s.revokeKey("ghost", 4, true)).toBe(false);
+    expect(s.isLiveKey("ghost")).toBe(false);
+    // Not asked to: the last one goes, as before.
+    expect(s.revokeKey("two", 5)).toBe(true);
+    expect(s.hasKeys()).toBe(false);
+    s.close();
+  });
+
   it("names a caller, and renames it in place", () => {
     const s = new UsageStore(":memory:");
     s.nameCaller("0000000000000000000000000000000a.access", "app-one");
