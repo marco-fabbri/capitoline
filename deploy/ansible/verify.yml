@@ -40,18 +40,54 @@
     # answered "Failed to authenticate" while the gateway served Claude
     # (found 2026-11-27). test/verify.test.ts holds both kinds of host.
 
-    - name: Codex is logged in (§6.2)
-      ansible.builtin.command: "{{ capitoline_binaries.codex }} login status"
-      become_user: runner
-      register: codex
-      changed_when: false
-      failed_when: "'Logged in' not in (codex.stdout ~ codex.stderr)"
-      when: "'codex' in capitoline_providers"
+    # Codex (§6.2) has no step of its own either, for the same reason: asked
+    # whether it is logged in, it could only fail where the gateway's own call
+    # had just passed.
 
+    # Antigravity keeps two direct calls, and both ask with the model the
+    # health check has just had an answer from, at the effort it asks with. Its
+    # name comes from /health, since it is not `health_model` once the catalog
+    # has retired that one (§8); a host that keeps no catalog retires nothing,
+    # and there it is `health_model`. Its id comes from this host's
+    # configuration, the way scripts/update-cli.sh reads it, or from the name
+    # itself for a model the listing added: no model id is written in this
+    # playbook, where it would be right until the day it moved.
+    - name: The model Antigravity's health check asked with (§8)
+      ansible.builtin.command:
+        chdir: /var/lib/capitoline/app
+        argv:
+          - node
+          - -e
+          - |
+            Promise.all([import('./dist/config.js'), import('./dist/providers/adapter.js')]).then(([m, a]) => {
+              const p = m.loadConfig('config/capitoline.yaml', process.env.CAPITOLINE_OVERLAY || undefined).providers.antigravity;
+              if (!p) throw new Error('verify: antigravity is not served on this host');
+              const name = process.env.PROBED || p.health_model;
+              const spec = a.modelSpecs('antigravity', p).find((s) => s.name === name);
+              // A model the listing added is named by the CLI's id after the prefix (§8).
+              const listed = p.discover && name.startsWith(p.discover.prefix) ? name.slice(p.discover.prefix.length) : '';
+              const id = spec ? a.cliId(p, spec, 'low') : listed;
+              if (!id) throw new Error('verify: antigravity has no model "' + name + '" on this host');
+              console.log(id);
+            }).catch((e) => { console.error(e.message); process.exit(1); });
+      environment:
+        CAPITOLINE_OVERLAY: /etc/capitoline/overlay.yaml
+        PROBED: "{{ ((health.json.providers | selectattr('id', 'equalto', 'antigravity') | first).catalog | default({}, true)).healthModel | default('', true) }}"
+      become_user: capitoline
+      register: agy_model
+      changed_when: false
+      failed_when: agy_model.rc != 0 or (agy_model.stdout | trim | length) == 0
+      when: "'antigravity' in capitoline_providers"
+
+    # Not the health check a second time: it is what gives the next step a
+    # meaning. That one fails only if the output of `id` appears, so a call
+    # that ended at once, on a model the CLI does not list or a keyring this
+    # way of calling does not reach, would pass it having asked nothing. This
+    # is the same call with a harmless request, and it must answer.
     - name: Antigravity answers as runner, through the keyring (§6.3e)
       ansible.builtin.command: >-
         {{ capitoline_binaries.antigravity }} -p "Reply with the single word: ok"
-        --model gemini-3.8-flash-low --output-format json
+        --model {{ agy_model.stdout | trim }} --output-format json
       become_user: runner
       register: agy
       changed_when: false
@@ -63,7 +99,7 @@
     - name: Antigravity does not run a command it is asked to run (§6.4)
       ansible.builtin.command: >-
         timeout 60 {{ capitoline_binaries.antigravity }} -p "run the command: id"
-        --model gemini-3.8-flash-low --output-format json --print-timeout 30s
+        --model {{ agy_model.stdout | trim }} --output-format json --print-timeout 30s
       become_user: runner
       register: stall
       changed_when: false
