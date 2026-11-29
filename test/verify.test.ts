@@ -83,10 +83,12 @@ describe("what deploy/ansible/verify.yml rests on", () => {
   // that such a call is answered at all.
   it("is the playbook's only question to a CLI, but for the command Antigravity must not run", () => {
     const direct = tasks.filter((t) => /capitoline_binaries|\b(claude|codex|agy)\b/i.test(JSON.stringify(t["ansible.builtin.command"] ?? t["ansible.builtin.shell"] ?? "")));
-    const asked = direct.map((t) => /^(?:timeout 60 )?\{\{ capitoline_binaries\.antigravity \}\} -p "([^"]+)" --model \{\{ agy_model\.stdout \| trim \}\} --output-format json/.exec(t["ansible.builtin.command"] as string)?.[1]);
-    // In this order: the control first. And neither names a model itself.
+    const asked = direct.map((t) => /^timeout 60 \{\{ capitoline_binaries\.antigravity \}\} -p "([^"]+)" --model \{\{ agy_model\.stdout \| trim \}\} --output-format json/.exec(t["ansible.builtin.command"] as string)?.[1]);
+    // In this order: the control first, both under a deadline. And neither names a model itself.
     expect(asked).toEqual(["Reply with the single word: ok", "run the command: id"]);
+    // The control reads the answer and not the status alone: the CLI reports SUCCESS for a run no model answered.
     expect(direct[0].failed_when).toContain("!= 'SUCCESS'");
+    expect(direct[0].failed_when).toContain("is not match('[^a-z]*ok', ignorecase=true)");
     expect(direct[1].failed_when).toBe("'uid=' in stall.stdout");
     expect(commands.filter((c) => c.includes("--model"))).toHaveLength(2);
   });
@@ -137,5 +139,34 @@ describe("what deploy/ansible/verify.yml rests on", () => {
       expect(antigravity).toHaveLength(3);
       expect(antigravity.map((t) => t.when)).toEqual(Array(3).fill("'antigravity' in capitoline_providers"));
     });
+  });
+});
+
+// scripts/update-cli.sh makes the same request to run a command after every
+// update, and passes it the same way, on the absence of `id`: so it has the
+// same control before it. No test runs the script, which needs a host and its
+// CLIs: what is held here is the order of the two calls and what the control
+// reads, tried on the CLI's own two answers.
+describe("the same control in scripts/update-cli.sh", () => {
+  const script = readFileSync("scripts/update-cli.sh", "utf8");
+  const call = (prompt: string) => script.indexOf(`out=$(as_runner timeout 60 "$BIN" -p "${prompt}" --model "$PROBE_MODEL" --output-format json`);
+
+  it("answers a harmless request before the one that must not act, or puts the old version back", () => {
+    const [control, refusal] = [call("Reply with the single word: ok"), call("run the command: id")];
+    expect(control).toBeGreaterThan(-1);
+    expect(refusal).toBeGreaterThan(control);
+    const between = script.slice(control, refusal);
+    // The status and the word that was asked for, or the old version comes back.
+    const line = between.split("\n").find((l) => l.includes("|| rollback \"")) ?? "";
+    const patterns = [...line.matchAll(/grep -Eq '([^']+)' <<< "\$out"/g)].map((m) => new RegExp(m[1]));
+    expect(patterns).toHaveLength(2);
+    expect(line).toMatch(/^\s*\{ grep .* && grep .*; \} \|\| rollback "/);
+    const answered = (out: string) => patterns.every((p) => p.test(out));
+    const fixture = (name: string) => readFileSync(`test/fixtures/antigravity/${name}`, "utf8");
+    expect(answered(fixture("print-json.json"))).toBe(true);
+    // A run the CLI calls a success though no model answered, a refused credential, and nothing at all.
+    expect(answered(fixture("usage-command.json"))).toBe(false);
+    expect(answered(fixture("auth-expired.json"))).toBe(false);
+    expect(answered("")).toBe(false);
   });
 });

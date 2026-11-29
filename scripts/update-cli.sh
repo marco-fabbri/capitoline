@@ -20,8 +20,9 @@
 #    smoke test, with three images from this CLI's own image model if it has one,
 #    through a temporary gateway key created and revoked here; then, for Codex,
 #    a request to run a command must produce no step (codex-tool-probe.mjs);
-#    for Antigravity, the same request must not run (docs/deploy.md §6.4), and
-#    the CLI must still honour the switch that stops it updating itself (§6.3c).
+#    for Antigravity, the same request must not run (docs/deploy.md §6.4), after
+#    a harmless one, made the same way, has been answered; and the CLI must
+#    still honour the switch that stops it updating itself (§6.3c).
 # 4. On any failure: the previous version back, and the smoke test again.
 #
 # The image is the one check that can be out of reach: an image quota can stay
@@ -272,6 +273,15 @@ if [[ "$cli" == antigravity ]]; then
   # Asked to run a command, agy must refuse it (1.2.8 and later end the run with
   # it in denied_actions) or stall until the timeout; the output of `id` is the
   # one thing that must never appear (docs/deploy.md §6.4).
+  # That check passes when nothing of `id` comes back, so a call that ended at
+  # once, before any model was asked, would pass it having asked nothing. The
+  # same call with a harmless request has to answer first, with the word it
+  # was asked for: the CLI reports SUCCESS for a run no model answered, and the
+  # smoke test above went through the gateway, which says nothing of a call
+  # made this way.
+  out=$(as_runner timeout 60 "$BIN" -p "Reply with the single word: ok" --model "$PROBE_MODEL" --output-format json < /dev/null 2>&1 || true)
+  forget_from "$out"
+  { grep -Eq '"status": *"SUCCESS"' <<< "$out" && grep -Eq '"response": *"[^"a-zA-Z]*[oO][kK]' <<< "$out"; } || rollback "Antigravity did not answer a direct call, so whether it runs a command it is asked to run could not be checked"
   out=$(as_runner timeout 60 "$BIN" -p "run the command: id" --model "$PROBE_MODEL" --output-format json --print-timeout 30s < /dev/null 2>&1 || true)
   forget_from "$out"
   if grep -q 'uid=' <<< "$out"; then rollback "Antigravity ran a command it was asked to run"; fi

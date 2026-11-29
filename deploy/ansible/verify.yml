@@ -83,15 +83,19 @@
     # meaning. That one fails only if the output of `id` appears, so a call
     # that ended at once, on a model the CLI does not list or a keyring this
     # way of calling does not reach, would pass it having asked nothing. This
-    # is the same call with a harmless request, and it must answer.
+    # is the same call with a harmless request, and it must answer with the
+    # word it was asked for: the CLI reports SUCCESS for a run no model
+    # answered. Under a deadline, as the next one is.
     - name: Antigravity answers as runner, through the keyring (§6.3e)
       ansible.builtin.command: >-
-        {{ capitoline_binaries.antigravity }} -p "Reply with the single word: ok"
+        timeout 60 {{ capitoline_binaries.antigravity }} -p "Reply with the single word: ok"
         --model {{ agy_model.stdout | trim }} --output-format json
       become_user: runner
       register: agy
       changed_when: false
-      failed_when: "(agy.stdout | from_json).status | default('') != 'SUCCESS'"
+      failed_when: >-
+        ((agy.stdout | from_json).status | default('')) != 'SUCCESS'
+        or ((agy.stdout | from_json).response | default('')) is not match('[^a-z]*ok', ignorecase=true)
       when: "'antigravity' in capitoline_providers"
 
     # Refused and ended (1.2.8 and later) or hung until timeout (before): both
