@@ -10,6 +10,20 @@ empty because the observation that filled it — sandboxes an earlier process
 left behind — shipped as the sweep on start; the heading is kept so the next
 finding has somewhere to go.
 
+**Where this stands (2026-11-29).** From v0.7.14 the project changes when a
+defect is reported, not on a schedule. What is open below is of four kinds.
+*Found on 2026-11-29 and small, each with its fix written out*: the three
+entries under Server and the one under Deploy. *Waiting for a host with the
+CLIs signed in*, to measure or capture what was only reasoned about: the three
+points on Antigravity images, the end of Claude's per-model pause, Antigravity
+text arriving twice and its text rate limits, the quota of `codex-image`, the
+real error fixtures, the re-capture that follows GPT-OSS leaving Antigravity,
+and the measurement the council's revision round waits for. *Waiting for a
+date or an event*: Gemini 4 Argon's list price on 2026-12-01, and a change of
+the plan behind Codex. *Decisions*, kept so that they are not proposed again:
+Grok Build, the names and the judge, the council variants, the container
+installation.
+
 ## Tests
 
 ## Council
@@ -37,11 +51,15 @@ finding has somewhere to go.
 
 ## Server
 
-- **Revoking the last live key opens the gateway (found 2026-11-25).** With Cloudflare Access off, identity rests on the keys alone, and the middleware lets every request through when no live key exists (`src/server/access.ts`, the final `next()` after `hasKeys()`): that is the fresh-install state the design describes, and startup refuses to listen on a public address in it (`src/main.ts`). Nothing guards the same state when it is reached at runtime: `DELETE /v1/admin/keys/<name>` and `npm run keys -- revoke <name>` both revoke the last key without a word, and from that request on the running gateway serves anyone who can reach it, on the owner's subscriptions, until the next restart refuses to start. An operator retiring an installation key by key walks straight into it. Fix: refuse to revoke the last live key while Access is off and the listener is not loopback (`409`, naming the reason), on both paths. Verify: on a test instance with Access off and one key, the revoke answers `409` and an unauthenticated `GET /v1/usage` still answers `401`; with two keys the first revoke answers `200`.
+- **Behind a tunnel, the last live key can still be revoked (found 2026-11-29).** The service refuses to start, and since v0.7.14 to revoke its last live key, where it would be open to others without one: on an address that is not loopback, or with `server.oauth.public_url` set (`needsAKey` in `src/server/access.ts`). Behind a tunnel with no Cloudflare Access and no OAuth it listens on loopback, neither check sees the Internet, and revoking the last key opens the gateway until the next key (`docs/deploy.md` §9.1, "Removing Access later", says it of the start). The gateway cannot tell a tunnel from a developer machine by itself; what would close this is the configuration saying so, as `public_url` does for OAuth. Keeping the last key whenever Access is off was weighed and not taken: `deploy/ansible/verify.yml` and `scripts/update-cli.sh` make a temporary key and revoke it, and on a host that is open by design that key would be the last one and would stay. Related, and failing closed: a temporary key counts as a live one, so while one of those two runs the real last key can be revoked and the temporary one then cannot, which leaves a live key nobody holds; `npm run keys -- create` gets out of it. To verify: on a loopback instance with one key and no Access, `npm run keys -- revoke <name>` succeeds, and `GET /v1/usage` with no credential then answers `200`.
+
+- **A revoke can report a failure after it has happened (found 2026-11-29).** `UsageStore.revokeKey` runs two statements, the revoke and the removal of the OAuth tokens issued on that key, outside a transaction, and the store sets no busy timeout: with the service and `npm run keys` writing at once, the second statement can throw "database is locked" after the first has committed. Measured with eight processes on one file: in one round three of the eight threw after their key was revoked. Nothing is left open, since the key is revoked and a token left behind is refused on use (`isLiveKey`); the command exits 1 for a revoke that took place. Fix: one transaction for the two, and a busy timeout on the connection. To verify: revoke different keys from several processes at once, and compare the exit codes with `npm run keys -- list`.
+
+- **An invalid `server.oauth.public_url` is refused with a bare `TypeError` (found 2026-11-29).** The refinement that checks the origin builds a `URL` from a value `.url()` has already refused (`src/config.ts`), so the service does not start, as it should, and the message is "Invalid URL" with no key named. To verify: `public_url: "not a url"` in an overlay, then `npm run check-config`.
 
 ## Deploy
 
-- **`scripts/update-cli.sh`: Antigravity's command check can pass having asked nothing (found 2026-11-29).** The check of `docs/deploy.md` §6.4 fails only when the output of `id` appears, and it asks with the CLI id of `health_model`. Once the catalog has retired that model the health check moves to another one (§8) and the gateway stays healthy, while this call still names the retired id: if the CLI refuses the id at once, nothing of `id` appears and the script reports that the new version did not run a command. `deploy/ansible/verify.yml` had the same gap and closed it on 2026-11-29, in two ways the script can take: the model's name is read from `/health` (`providers[].catalog.healthModel`), and the same call with a harmless request, which must answer, runs before the one that must not act (`test/verify.test.ts`). Assumed, not measured: what the CLI prints for a model it no longer lists. To verify: run the script's §6.4 command by hand as `runner` with `--model` set to an id `agy models` does not list; if it ends without `uid=` in its output, the check passes on a call that asked nothing.
+- **`scripts/update-cli.sh` cannot update a CLI whose `health_model` the catalog has retired (found 2026-11-29).** Its smoke test requires that model by name (`SMOKE_REQUIRED`), the gateway refuses a retired model, and the new version is rolled back, every time, until the configuration names a model the CLI serves. That a required model nobody serves fails the run is by design; what is missing is a message saying that the model, and not the update, is the reason. To verify: with `health_model` among `providers[].catalog.retired` in `/health`, run the script and read the reason it gives for the rollback.
 
 ## Dated
 

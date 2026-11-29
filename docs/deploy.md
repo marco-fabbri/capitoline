@@ -893,8 +893,9 @@ journal around its timestamp.
 
 `invalid configuration` in the journal, followed by a restart every three
 seconds, means the configuration was rejected. The line names the two files it
-was built from, and the lines below it name the key and the reason (`runner: Unrecognized key(s) in object:
-'usr'`, `runner.user: String must contain at least 1 character(s)`). Fix the
+was built from, and the lines below it name the key and the reason (`runner:
+Unrecognized key: "usr"`, `runner.user: Too small: expected string to have >=1
+characters`). Fix the
 key and restart; `npm run check-config` of §7 prints the same message without
 touching the service.
 
@@ -920,7 +921,10 @@ key makes the others over HTTP.
 
 With `server.access.team_domain` empty the gateway is open until the first
 key exists and closed from then on; the startup log line `identity` says
-which. With Access configured, a request that carries one of these keys is
+which. Where the service would not start without a key (an address that is
+not loopback, or `server.oauth.public_url` set), the last live key cannot be
+revoked either, by `npm run keys` or over HTTP: create the next one first.
+With Access configured, a request that carries one of these keys is
 judged on the key alone: that is how the host itself calls `/v1` on
 `127.0.0.1`, where no request has passed through Cloudflare (§12).
 
@@ -1263,8 +1267,9 @@ the local network, say) is refused.
 
 **Removing Access later: make the keys first.** Behind a tunnel every request
 reaches the gateway from the loopback, so the check that refuses to listen
-while the gateway is open (§8.2) does not see it. With Access removed and no
-live key, the gateway would be open to the Internet. Give every application
+while the gateway is open (§8.2) does not see it, and neither does the one
+that keeps the last live key from being revoked (§8.1). With Access removed
+and no live key, the gateway would be open to the Internet. Give every application
 its key and check its calls come in under it (`/v1/usage`) before Access goes,
 then empty `team_domain` and `audience` in the overlay and restart; the log's
 `identity` line must say `keys: true`. With `server.oauth` set, the service

@@ -149,8 +149,9 @@ On the host, as root, from the clone:
    only installs the latest, a copy of the binary), installs as `runner`,
    checks Codex's new features and tool behaviour (the section above), runs
    the smoke test below with three images from the CLI's own image model through
-   a temporary gateway key it revokes afterwards, checks that Antigravity still
-   refuses to run a command (`docs/deploy.md` §6.4) and still has its
+   a temporary gateway key it revokes afterwards, checks that Antigravity
+   answers a direct call and then still refuses to run a command
+   (`docs/deploy.md` §6.4), that it still has its
    self-update switched off (§6.3c), and **puts the previous version back if
    any of that fails**, then smoke-tests the restored one. Only the updated
    CLI's model decides the smoke test; the other providers are printed, and

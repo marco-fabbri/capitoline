@@ -256,7 +256,10 @@ credential.
 **A key:** `DELETE /v1/admin/keys/<name>` as an admin, or on the host
 `npm run keys -- revoke <name>`. At once; the key stays listed as revoked so
 the usage rows written under its name keep it, and the application gets `401`
-with a JSON error from the gateway.
+with a JSON error from the gateway. The last live key is the exception on a
+gateway that would not start without one (`docs/deploy.md` §8.1): the revoke
+is refused, `409` over HTTP, since without a key such a gateway serves anyone.
+Create the next key first.
 
 **A service token:** Zero Trust → Access → Service Auth → Service Tokens →
 delete it (or the API, `DELETE …/access/service_tokens/<id>`). It takes
