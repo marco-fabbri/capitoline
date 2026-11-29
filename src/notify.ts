@@ -158,7 +158,11 @@ export function describeAvailability(cfg: Config, e: AvailabilityEvent): string 
     case "paused": return `${scopeName(cfg, e.provider, e.scope)} paused until ${when(e.until)}: ${e.scope === null ? "the subscription's" : "its"} quota is used up.`;
     case "resumed": return `${scopeName(cfg, e.provider, e.scope)} available again, after ${span(e.pausedMs)}.`;
     case "refusing": return `${scopeName(cfg, e.provider, e.scope)} has been refused for ${span(e.refusedMs)}, and the provider gives no reset time.${e.weeklyResetAt !== undefined ? ` The subscription's weekly window resets ${when(e.weeklyResetAt)}, which may be when it returns.` : ""}`;
-    case "signed_out": return `${e.provider} is signed out: log in again as runner (docs/deploy.md §6), then restart the service.`;
+    // No remedy is named, since it is the host's: a login for most, a new
+    // setup token where Claude was signed in with one (docs/deploy.md §6.1),
+    // which is never refreshed, so there this notice is the yearly renewal
+    // and "log in again" would send the owner the wrong way.
+    case "signed_out": return `${e.provider} is signed out: renew its credential as runner, the way this host signed it in (docs/deploy.md §6), then restart the service.`;
     case "signed_in": return `${e.provider} is signed in again.`;
     // The CLI's message is what tells a crash from a login it could not renew
     // (2026-10-19); cut, since a CLI can print a page of it.

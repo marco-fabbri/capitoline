@@ -11,8 +11,8 @@
 # silently restore a database missing them. VACUUM INTO takes a read lock and
 # writes a self-contained snapshot, with no sidecar to keep together.
 #
-# Credentials are deliberately not backed up: if lost, log in again (deploy.md
-# §6). A copy of a token is one more thing to protect.
+# Credentials are deliberately not backed up: if lost, sign the CLI in again
+# (deploy.md §6). A copy of a token is one more thing to protect.
 #
 # Overridable for testing and for a non-standard install:
 #   CAPITOLINE_DB, CAPITOLINE_CONFIG, CAPITOLINE_BACKUP_KEEP.

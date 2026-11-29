@@ -169,7 +169,9 @@ describe("the availability messages", () => {
       .toBe("codex has been refused for 2h 0m, and the provider gives no reset time. The subscription's weekly window resets 2026-10-03 18:49 UTC, which may be when it returns.");
   });
   it("says what to do when a provider signs out", () => {
-    expect(describeAvailability(cfg, { kind: "signed_out", provider: "codex" })).toMatch(/^codex is signed out: log in again as runner/);
+    // Not "log in again": on a host that signed Claude in with a setup token that is the wrong remedy.
+    expect(describeAvailability(cfg, { kind: "signed_out", provider: "claude" }))
+      .toBe("claude is signed out: renew its credential as runner, the way this host signed it in (docs/deploy.md §6), then restart the service.");
     expect(describeAvailability(cfg, { kind: "signed_in", provider: "codex" })).toBe("codex is signed in again.");
   });
 });

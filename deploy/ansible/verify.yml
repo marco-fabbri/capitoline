@@ -32,15 +32,13 @@
       retries: 18
       delay: 10
 
-    - name: Claude answers as runner (§6.1)
-      ansible.builtin.command: >-
-        {{ capitoline_binaries.claude }} -p "Reply with the single word: ok"
-        --setting-sources "" --tools "" --strict-mcp-config
-      become_user: runner
-      register: claude
-      changed_when: false
-      failed_when: "'ok' not in claude.stdout | lower"
-      when: "'claude' in capitoline_providers"
+    # Claude (§6.1) has no step of its own: the health check above is the
+    # gateway's own call to it, as runner, with the command line of this host's
+    # configuration, what the overlay adds in `args_extra` included (§7). A
+    # second call written out here knew none of that: on a host signed in with
+    # the setup token of §6.1, which reaches the CLI through `args_extra`, it
+    # answered "Failed to authenticate" while the gateway served Claude
+    # (found 2026-11-27). test/verify.test.ts holds both kinds of host.
 
     - name: Codex is logged in (§6.2)
       ansible.builtin.command: "{{ capitoline_binaries.codex }} login status"

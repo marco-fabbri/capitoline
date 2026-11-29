@@ -242,4 +242,5 @@ version is the usual cause.
 
 If the smoke test fails for reasons unrelated to flags or output format
 (expired token, rate limit), the response's `error.message` says which; see
-`docs/deploy.md` §6 to log in again.
+`docs/deploy.md` §6 to log in again, or to replace the setup token on a host
+that uses one.

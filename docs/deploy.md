@@ -185,7 +185,16 @@ interactively: `claude setup-token` on your own computer, the token put in
 `--settings /home/runner/.claude/capitoline.json` added to the command line
 through the overlay's `providers.claude.args_extra` (§7). `--settings` applies
 even with `--setting-sources ""`, so the gateway process never sees the
-token. It is not refreshed: repeat yearly.
+token. It is not refreshed: repeat yearly, and when the gateway reports the
+provider signed out on such a host, the remedy is a new token in that file,
+not a login. The check above fails there with "Failed to authenticate",
+since the token is the only credential and that command does not name its
+file. Verify with the argument the gateway adds:
+
+```sh
+sudo -Hu runner /home/runner/.npm-global/bin/claude -p "Reply with the single word: ok" \
+  --setting-sources "" --tools "" --strict-mcp-config --settings /home/runner/.claude/capitoline.json
+```
 
 ### 6.2 Codex
 
@@ -1435,9 +1444,10 @@ The conversations database is deliberately not backed up either: it holds what
 people wrote, for 30 days, and a backup that carries it would keep it longer
 and in more places than the gateway itself does. A restore starts with no kept
 conversations, and a client continuing one gets a 404 and starts again.
-Credentials are deliberately not backed up: if one is lost, log in again
-(§6). A copy of a token is one more secret to protect, and it buys nothing —
-the CLIs bind a credential to the machine that obtained it.
+Credentials are deliberately not backed up: if one is lost, sign the CLI in
+again (§6). A copy of a token is one more secret to protect, and it buys
+little: a login is bound to the machine that obtained it, and a setup token
+(§6.1) is made again in a minute on your own computer.
 
 `scripts/capitoline-backup` ships in the repository and is installed from the
 clone of §7, like the image helper of §7.1:
@@ -1596,10 +1606,11 @@ the new one. The ownership is the one of §7: the configuration is read by
 once the service answers: it holds a second copy of everything §11 exists to
 keep private.
 
-What a restore does not bring back: the CLI credentials (§6, log in again) and
-the Cloudflare service tokens (§9.1). The gateway comes up degraded until the
-first `claude`/`codex`/`agy` login is done, and `/health` names the provider
-that is still unauthenticated; restart the service after the logins (§8).
+What a restore does not bring back: the CLI credentials (§6: log in again, or
+put a new setup token in place where §6.1 used one) and the Cloudflare service
+tokens (§9.1). The gateway comes up degraded until the first CLI is signed in,
+and `/health` names the provider that is still unauthenticated; restart the
+service once they are (§8).
 
 ## 12. Smoke test
 
